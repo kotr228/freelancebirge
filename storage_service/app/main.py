@@ -1,30 +1,31 @@
-import uuid
-from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from .database import get_db, engine, Base
-from . import schemas
+import logging
 from contextlib import asynccontextmanager
-from .routes import upload, getfile
-from .crud import MINIO_CLIENT, BUCKET_NAME
+
+from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
+
+from .crud import ensure_bucket
+from .database import Base, engine
+from .routes import files
+
+logger = logging.getLogger("storage_service")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. Створюємо таблиці в БД
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    
-    # 2. Перевіряємо та створюємо бакет у MinIO
     try:
-        if not MINIO_CLIENT.bucket_exists(BUCKET_NAME):
-            MINIO_CLIENT.make_bucket(BUCKET_NAME)
-            print(f"✅ Бакет '{BUCKET_NAME}' створено успішно!")
-        else:
-            print(f"ℹ️ Бакет '{BUCKET_NAME}' вже існує.")
+        await run_in_threadpool(ensure_bucket)
     except Exception as e:
-        print(f"❌ Помилка MinIO при старті: {e}")
-        
+        logger.error("MinIO недоступний при старті: %s", e)
     yield
 
+
 app = FastAPI(title="Storage Service", lifespan=lifespan)
-app.include_router(upload.router)
-app.include_router(getfile.router)
+app.include_router(files.router)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}

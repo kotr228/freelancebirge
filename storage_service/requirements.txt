@@ -1,9 +1,6 @@
 fastapi
-uvicorn
-sqlalchemy
+uvicorn[standard]
+sqlalchemy[asyncio]
 asyncpg
-bcrypt
-python-jose[cryptography]
 python-multipart
 minio
-python-multipart

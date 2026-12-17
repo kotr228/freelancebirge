@@ -1,106 +1,109 @@
-import { useState, useEffect, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
-import { router, Stack, useFocusEffect } from 'expo-router';
-import { apiClient } from '../../api/client';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
-export default function ChatsListScreen() {
-    const [chatList, setChatList] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+import { Avatar, EmptyState, ErrorBanner, Loading } from '@/components/ui';
+import { colors, font, spacing } from '@/constants/theme';
+import { api, errorMessage } from '@/lib/api';
+import { shortStamp } from '@/lib/format';
+import type { Room } from '@/lib/types';
+import { useUsers } from '@/lib/useUsers';
 
-    // Функція, яка стукає в Парсер за списком кімнат
-    const fetchChats = async () => {
-        try {
-            // ТУТ ВАЖЛИВО: підстав правильний ендпоінт твого бекенду!
-            // Я припустив, що він називається /chat/rooms або /chat/list
-            const res = await apiClient.get('/chat/rooms'); 
-            
-            // Якщо бекенд повертає масив
-            if (Array.isArray(res.data)) {
-                setChatList(res.data);
-            }
-        } catch (e: any) {
-            console.error("Помилка завантаження списку чатів:", e.response?.data || e.message);
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
-        }
-    };
+export default function ChatsScreen() {
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const peers = useUsers(rooms.map((r) => r.peer_id));
 
-    // Завантажуємо дані при кожному поверненні на цю вкладку
-    useFocusEffect(
-        useCallback(() => {
-            fetchChats();
-        }, [])
-    );
+  const load = useCallback(async () => {
+    try {
+      setRooms(await api.rooms());
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-    const onRefresh = () => {
-        setRefreshing(true);
-        fetchChats();
-    };
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
-    const openChat = (roomId: string) => {
-        router.push(`/chat/${roomId}`);
-    };
+  if (loading) return <Loading />;
 
-    const renderChatItem = ({ item }: { item: any }) => {
-        // Запобіжник, якщо бекенд віддав трохи інші поля
-        const roomName = item.name || `Кімната #${item.id || item.room_id}`;
-        const lastMsg = item.lastMessage || item.last_message || 'Немає повідомлень...';
-        
+  return (
+    <FlatList
+      style={styles.list}
+      data={rooms}
+      keyExtractor={(r) => r.id}
+      contentContainerStyle={{ flexGrow: 1 }}
+      ListHeaderComponent={error ? <View style={{ padding: spacing.lg }}><ErrorBanner message={error} onRetry={load} /></View> : null}
+      ItemSeparatorComponent={() => <View style={styles.separator} />}
+      renderItem={({ item }) => {
+        const peer = peers[item.peer_id];
+        const stamp = item.last_message_at ?? item.created_at;
         return (
-            <TouchableOpacity style={styles.chatItem} onPress={() => openChat(item.id || item.room_id)}>
-                <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{roomName.charAt(0).toUpperCase()}</Text>
-                </View>
-                <View style={styles.chatInfo}>
-                    <View style={styles.chatHeader}>
-                        <Text style={styles.chatName}>{roomName}</Text>
-                        {/* Якщо є час останнього повідомлення - виводимо */}
-                        {item.time && <Text style={styles.chatTime}>{item.time}</Text>}
-                    </View>
-                    <Text style={styles.lastMessage} numberOfLines={1}>{lastMsg}</Text>
-                </View>
-            </TouchableOpacity>
+          <Pressable
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.neutralSoft }]}
+            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })}
+          >
+            <Avatar name={peer?.username} url={peer?.avatar_url} size={50} />
+            <View style={styles.body}>
+              <View style={styles.top}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {peer?.username ?? '…'}
+                </Text>
+                <Text style={styles.time}>{shortStamp(stamp)}</Text>
+              </View>
+              {item.title && (
+                <Text style={styles.task} numberOfLines={1}>
+                  {item.title}
+                </Text>
+              )}
+              <Text style={[styles.last, !item.last_message && styles.lastEmpty]} numberOfLines={1}>
+                {item.last_message ?? 'Повідомлень ще немає'}
+              </Text>
+            </View>
+          </Pressable>
         );
-    };
-
-    return (
-        <View style={styles.container}>
-            <Stack.Screen options={{ title: 'Мої повідомлення', headerStyle: { backgroundColor: '#075E54' }, headerTintColor: '#fff' }} />
-            
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color="#075E54" />
-                </View>
-            ) : chatList.length === 0 ? (
-                <View style={styles.center}>
-                    <Text style={styles.emptyText}>У вас поки немає жодного чату 😿</Text>
-                </View>
-            ) : (
-                <FlatList
-                    data={chatList}
-                    keyExtractor={(item, index) => item.id?.toString() || item.room_id?.toString() || index.toString()}
-                    renderItem={renderChatItem}
-                    ItemSeparatorComponent={() => <View style={styles.separator} />}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#075E54']} />}
-                />
-            )}
-        </View>
-    );
+      }}
+      ListEmptyComponent={
+        error ? null : (
+          <EmptyState
+            icon="chatbubbles-outline"
+            title="Чатів поки немає"
+            text="Напишіть замовнику або виконавцю зі сторінки задачі"
+          />
+        )
+      }
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load();
+          }}
+          tintColor={colors.primary}
+        />
+      }
+    />
+  );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#fff' },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    emptyText: { fontSize: 16, color: '#888' },
-    chatItem: { flexDirection: 'row', padding: 15, alignItems: 'center' },
-    avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#128C7E', justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    avatarText: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-    chatInfo: { flex: 1 },
-    chatHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-    chatName: { fontSize: 16, fontWeight: 'bold', color: '#000' },
-    chatTime: { fontSize: 12, color: '#888' },
-    lastMessage: { fontSize: 14, color: '#555' },
-    separator: { height: 1, backgroundColor: '#eee', marginLeft: 80 }
+  list: { flex: 1, backgroundColor: colors.card },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  body: { flex: 1, gap: 2 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  name: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
+  time: { fontSize: font.small, color: colors.textFaint },
+  task: { fontSize: font.small, color: colors.primary, fontWeight: '600' },
+  last: { fontSize: font.body, color: colors.textMuted },
+  lastEmpty: { fontStyle: 'italic', color: colors.textFaint },
+  separator: { height: 1, backgroundColor: colors.border, marginLeft: 80 },
 });

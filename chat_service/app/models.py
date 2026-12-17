@@ -1,23 +1,32 @@
 from datetime import datetime
-from typing import List, Optional, Any
-from pydantic import BaseModel, Field
-from uuid import UUID, uuid4
+from uuid import UUID
 
-class Attachment(BaseModel):
-    file_id: UUID
-    file_name: str
-    file_type: str  # image, document, video, etc.
-    url: Optional[str] = None # Буде заповнюватися парсером через storage_service
+from pydantic import BaseModel, Field
+
+
+class RoomCreate(BaseModel):
+    peer_id: UUID
+    task_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=200)
+
+
+class RoomOut(BaseModel):
+    id: str
+    title: str | None
+    task_id: str | None
+    peer_id: str
+    last_message: str | None
+    last_message_at: datetime | None
+    created_at: datetime
+
 
 class MessageCreate(BaseModel):
-    text: Optional[str] = None
-    attachments: List[Attachment] = []
+    text: str = Field(min_length=1, max_length=2000)
 
-class MessageDocument(MessageCreate):
-    id: str = Field(default_factory=lambda: str(uuid4()), alias="_id")
-    sender_id: UUID
+
+class MessageOut(BaseModel):
+    id: str
     room_id: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
-
-    class Config:
-        populate_by_name = True
+    sender_id: str
+    text: str
+    created_at: datetime

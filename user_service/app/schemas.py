@@ -1,32 +1,45 @@
-from pydantic import BaseModel, EmailStr, Field
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
 
-# Що ми очікуємо від клієнта при реєстрації
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+USERNAME_RULES = {"min_length": 3, "max_length": 50, "pattern": r"^[A-Za-z0-9_.]+$"}
+
+
 class UserCreate(BaseModel):
-    username: str
+    username: str = Field(**USERNAME_RULES)
     email: EmailStr
-    password: str = Field(..., min_length=8, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
 
-# Що ми віддаємо клієнту (без пароля!)
-class UserOut(BaseModel):
+
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserUpdate(BaseModel):
+    username: str | None = Field(default=None, **USERNAME_RULES)
+    email: EmailStr | None = None
+    bio: str | None = Field(default=None, max_length=500)
+    avatar_url: str | None = Field(default=None, max_length=500)
+
+
+class UserPublic(BaseModel):
+    """Те, що бачать інші користувачі (без email)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     username: str
-    email: EmailStr
-
-    class Config:
-        from_attributes = True
-
-
-class PhotoCreate(BaseModel):
-    url: str  # Тут буде посилання від іншого сервісу
-    is_avatar: bool = False
-
-class PhotoOut(BaseModel):
-    id: UUID
-    url: str
-    is_avatar: bool
+    bio: str | None
+    avatar_url: str | None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+
+class UserMe(UserPublic):
+    email: EmailStr

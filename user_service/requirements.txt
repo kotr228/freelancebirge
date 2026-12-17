@@ -3,9 +3,5 @@ uvicorn[standard]
 sqlalchemy[asyncio]
 asyncpg
 pydantic[email]
-passlib[bcrypt]
-python-dotenv
-minio
-python-multipart
+bcrypt
 PyJWT
-python-jose[cryptography]

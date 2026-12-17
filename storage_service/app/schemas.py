@@ -1,6 +1,7 @@
-from pydantic import BaseModel
 from uuid import UUID
-from datetime import datetime
+
+from pydantic import BaseModel
+
 
 class FileResponse(BaseModel):
     id: UUID
@@ -8,6 +9,3 @@ class FileResponse(BaseModel):
     original_name: str
     content_type: str
     size: int
-
-    class Config:
-        from_attributes = True

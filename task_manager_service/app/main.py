@@ -1,19 +1,23 @@
-from fastapi import FastAPI
-from .routes.tasks import router as task_router
-from .database import engine, Base
 from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from .database import Base, engine
+from .routes.tasks import router as task_router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Автоматичне створення таблиць при старті (зручно для розробки)
+    # Для навчального проєкту таблиці створюються при старті (без міграцій)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
 
-app = FastAPI(title="Task Manager Service", lifespan=lifespan)
 
+app = FastAPI(title="Task Manager Service", lifespan=lifespan)
 app.include_router(task_router)
 
-@app.get("/")
-async def health_check():
-    return {"status": "Task Manager is alive"}
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}

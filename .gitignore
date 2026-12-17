@@ -2,12 +2,10 @@
 __pycache__/
 *.pyc
 venv/
-.env
+.venv/
 
-# Docker data
-user_db_data/
-storage_db_data/
-minio_data/
+# Секрети
+.env
 
 # IDE
 .vscode/

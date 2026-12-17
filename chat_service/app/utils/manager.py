@@ -1,24 +1,33 @@
+import logging
+from collections import defaultdict
+
 from fastapi import WebSocket
-from typing import Dict, List
+
+logger = logging.getLogger("chat_service.ws")
+
 
 class ConnectionManager:
-    def __init__(self):
-        # {room_id: {user_id: WebSocket}}
-        self.active_connections: Dict[str, Dict[str, WebSocket]] = {}
+    """Observer: підписники кімнати отримують нові повідомлення через WebSocket."""
 
-    async def connect(self, websocket: WebSocket, room_id: str, user_id: str):
-        await websocket.accept()
-        if room_id not in self.active_connections:
-            self.active_connections[room_id] = {}
-        self.active_connections[room_id][user_id] = websocket
+    def __init__(self) -> None:
+        # Один користувач може бути відкритий у кількох вкладках/пристроях
+        self.rooms: dict[str, set[WebSocket]] = defaultdict(set)
 
-    def disconnect(self, room_id: str, user_id: str):
-        if room_id in self.active_connections:
-            self.active_connections[room_id].pop(user_id, None)
+    def connect(self, room_id: str, websocket: WebSocket) -> None:
+        self.rooms[room_id].add(websocket)
 
-    async def broadcast(self, room_id: str, message: dict):
-        if room_id in self.active_connections:
-            for connection in self.active_connections[room_id].values():
-                await connection.send_json(message)
+    def disconnect(self, room_id: str, websocket: WebSocket) -> None:
+        self.rooms[room_id].discard(websocket)
+        if not self.rooms[room_id]:
+            del self.rooms[room_id]
+
+    async def broadcast(self, room_id: str, message: dict) -> None:
+        for websocket in list(self.rooms.get(room_id, ())):
+            try:
+                await websocket.send_json(message)
+            except Exception as e:
+                logger.info("Відключаємо мертвий сокет: %s", e)
+                self.disconnect(room_id, websocket)
+
 
 manager = ConnectionManager()
