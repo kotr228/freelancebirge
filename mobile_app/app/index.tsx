@@ -1,88 +1,129 @@
-// mobile_app/app/index.tsx
+import { Ionicons } from '@expo/vector-icons';
+import { Link } from 'expo-router';
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
-import { router } from 'expo-router';
-import { jwtDecode } from "jwt-decode";
-import { apiClient } from '../api/client';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, Chip, ErrorBanner, Input } from '@/components/ui';
+import { colors, font, radius, spacing } from '@/constants/theme';
+import { errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+// Демо-акаунти створює scripts/seed.py
+const DEMO = [
+  { label: 'Замовник', username: 'olena_shop', password: 'demo12345' },
+  { label: 'Фрілансер', username: 'max_dev', password: 'demo12345' },
+];
 
 export default function LoginScreen() {
-    // Дані вже тут, щоб не друкувати на віртуальній клавіатурі :)
-    const [username, setUsername] = useState('jolie_cat'); 
-    const [password, setPassword] = useState('super_secret_123');
-    const [loading, setLoading] = useState(false);
+  const { signIn } = useAuth();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-    const handleLogin = async () => {
-        setLoading(true);
-        try {
-            // 1. Стукаємо в Парсер
-            const response = await apiClient.post('/auth/login', {
-                username,
-                password
-            });
+  const submit = async () => {
+    if (!username.trim() || !password) {
+      setError('Введіть логін і пароль');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      await signIn(username.trim(), password);
+    } catch (e) {
+      setError(errorMessage(e, 'Не вдалося увійти'));
+    } finally {
+      setLoading(false);
+    }
+  };
 
-            const token = response.data.access_token;
+  return (
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <View style={styles.logo}>
+            <Ionicons name="briefcase" size={32} color="#fff" />
+          </View>
+          <Text style={styles.title}>Freelance Birge</Text>
+          <Text style={styles.subtitle}>Біржа задач для замовників і фрілансерів</Text>
 
-            // ЯК МАЄ БУТИ (Правильно):
-            await SecureStore.setItemAsync('userToken', token);
+          {error && <ErrorBanner message={error} />}
 
-            // Розпаковуємо токен і дістаємо справжній UUID
-            const decodedToken = jwtDecode(token);
+          <Input
+            label="Логін"
+            placeholder="username"
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Input
+            label="Пароль"
+            placeholder="••••••••"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            onSubmitEditing={submit}
+          />
+          <Button title="Увійти" onPress={submit} loading={loading} style={{ marginTop: spacing.sm }} />
 
-            if (decodedToken.sub) {
-                await SecureStore.setItemAsync('userId', decodedToken.sub);
-            } else {
-            Alert.alert("Помилка", "Некоректний токен: відсутній ID користувача");
-            return; // Зупиняємо логін
-            }
-            
-            Alert.alert('Успіх!', 'Котик залогінився 🐾');
-            router.replace('/(tabs)/chats')
+          <View style={styles.registerRow}>
+            <Text style={styles.muted}>Немає акаунта? </Text>
+            <Link href="/register" style={styles.link}>
+              Зареєструватися
+            </Link>
+          </View>
 
-            // 3. Переходимо на наступний екран
-            router.replace('/(tabs)/chats')
-
-        } catch (error) {
-            console.error('Помилка логіну:', error);
-            Alert.alert('Помилка', 'Неправильний логін або пароль чи сервер недоступний');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <View style={styles.container}>
-            <Text style={styles.title}>Freelance Birge</Text>
-            <Text style={styles.subtitle}>Вхід у систему</Text>
-
-            <TextInput
-                style={styles.input}
-                placeholder="Юзернейм"
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-            />
-
-            <TextInput
-                style={styles.input}
-                placeholder="Пароль"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-            />
-
-            <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
-                <Text style={styles.buttonText}>{loading ? 'Вхід...' : 'Увійти'}</Text>
-            </TouchableOpacity>
-        </View>
-    );
+          <View style={styles.demo}>
+            <Text style={styles.demoTitle}>Демо-доступ</Text>
+            <View style={styles.demoRow}>
+              {DEMO.map((d) => (
+                <Chip
+                  key={d.username}
+                  label={d.label}
+                  active={username === d.username}
+                  onPress={() => {
+                    setUsername(d.username);
+                    setPassword(d.password);
+                    setError(null);
+                  }}
+                />
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: '#f5f5f5' },
-    title: { fontSize: 32, fontWeight: 'bold', textAlign: 'center', marginBottom: 10, color: '#333' },
-    subtitle: { fontSize: 18, textAlign: 'center', marginBottom: 30, color: '#666' },
-    input: { backgroundColor: '#fff', padding: 15, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#ddd' },
-    button: { backgroundColor: '#007bff', padding: 15, borderRadius: 10, alignItems: 'center' },
-    buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+  safe: { flex: 1, backgroundColor: colors.background },
+  container: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl },
+  logo: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primary,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.lg,
+  },
+  title: { fontSize: 28, fontWeight: '800', textAlign: 'center', color: colors.text },
+  subtitle: { fontSize: font.body, textAlign: 'center', color: colors.textMuted, marginTop: 6, marginBottom: spacing.xl },
+  registerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.lg },
+  muted: { color: colors.textMuted, fontSize: font.body },
+  link: { color: colors.primary, fontWeight: '600', fontSize: font.body },
+  demo: {
+    marginTop: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  demoTitle: { fontSize: font.small, color: colors.primaryDark, fontWeight: '600' },
+  demoRow: { flexDirection: 'row', gap: spacing.sm },
 });
